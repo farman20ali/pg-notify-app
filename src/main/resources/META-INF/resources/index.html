@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostgreSQL Notify Live</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-1: #f7f4ef;
+            --bg-2: #f0efe9;
+            --ink: #1d1b19;
+            --muted: #6b6258;
+            --accent: #e36b2c;
+            --accent-2: #0b8c7a;
+            --panel: #ffffff;
+            --border: #e6dfd4;
+            --shadow: 0 12px 30px rgba(29, 27, 25, 0.08);
+            --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: var(--sans);
+            color: var(--ink);
+            background: radial-gradient(1200px 600px at 10% -10%, #fef8f0, transparent),
+                        radial-gradient(900px 400px at 100% 0%, #f0fbf8, transparent),
+                        linear-gradient(180deg, var(--bg-1), var(--bg-2));
+            min-height: 100vh;
+        }
+
+        .frame {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 2.5rem 1.5rem 3rem;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .title {
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 900px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            animation: rise 0.5s ease;
+        }
+
+        @keyframes rise {
+            from { transform: translateY(6px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .card h2 {
+            margin: 0 0 0.5rem 0;
+            font-size: 1.25rem;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin: 1rem 0 0.5rem;
+        }
+
+        .tab {
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--ink);
+            padding: 0.4rem 0.8rem;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
+        .tab.active {
+            border-color: var(--accent);
+            color: var(--accent);
+            box-shadow: 0 6px 12px rgba(227, 107, 44, 0.15);
+        }
+
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        .muted { color: var(--muted); font-size: 0.9rem; }
+
+        .form {
+            display: grid;
+            gap: 0.9rem;
+            margin-top: 1rem;
+        }
+
+        label { font-size: 0.85rem; color: var(--muted); }
+
+        input {
+            width: 100%;
+            padding: 0.7rem 0.9rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: #fffdf9;
+            font-family: var(--sans);
+            font-size: 1rem;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(227, 107, 44, 0.15);
+        }
+
+        .btn {
+            border: none;
+            border-radius: 12px;
+            padding: 0.75rem 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            min-width: 140px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            box-shadow: 0 10px 20px rgba(227, 107, 44, 0.25);
+        }
+
+        .btn-primary:hover { transform: translateY(-1px); }
+
+        .btn-ghost {
+            background: #fff;
+            color: var(--ink);
+            border: 1px solid var(--border);
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--accent);
+            box-shadow: 0 6px 12px rgba(227, 107, 44, 0.15);
+        }
+
+        .actions {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .actions-right {
+            margin-left: auto;
+        }
+
+        .refresh-icon {
+            width: 16px;
+            height: 16px;
+            margin-right: 0.4rem;
+        }
+
+        .users {
+            margin-top: 1.25rem;
+            display: grid;
+            gap: 0.6rem;
+            max-height: 220px;
+            overflow: auto;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+            margin-top: 0.9rem;
+        }
+
+        .user {
+            padding: 0.7rem 0.9rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            background: #fff;
+        }
+
+        .user span { font-size: 0.9rem; }
+        .user .email { color: var(--muted); font-family: var(--mono); font-size: 0.8rem; }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.3rem 0.7rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            border: 1px solid var(--border);
+            background: #fff7ef;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 0 4px rgba(227, 107, 44, 0.15);
+            animation: pulse 1.8s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.6; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.6; }
+        }
+
+        .log {
+            margin-top: 1rem;
+            background: #141311;
+            color: #e6e1d9;
+            border-radius: 14px;
+            border: 1px solid #2a2521;
+            padding: 0.9rem;
+            min-height: 240px;
+            max-height: 360px;
+            overflow: auto;
+            font-family: var(--mono);
+            font-size: 0.82rem;
+        }
+
+        .log-item {
+            padding-bottom: 0.65rem;
+            margin-bottom: 0.65rem;
+            border-bottom: 1px dashed #2f2a26;
+        }
+
+        .log-item:last-child { border-bottom: none; margin-bottom: 0; }
+        .log-time { color: #9c9286; margin-bottom: 0.3rem; }
+
+        .log-data {
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #b6f7e4;
+        }
+
+        .banner {
+            margin-top: 1rem;
+            padding: 0.6rem 0.9rem;
+            border-radius: 12px;
+            background: #f4faf8;
+            border: 1px solid #cfe9e4;
+            color: #0b6b5d;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="frame">
+        <header>
+            <div>
+                <div class="title">PostgreSQL NOTIFY Live Stream</div>
+                <div class="subtitle">Insert users and watch DB notifications flow in real time.</div>
+            </div>
+            <div class="status" id="statusBadge">
+                <span class="dot" id="statusDot"></span>
+                <span id="statusText">Connecting to SSE...</span>
+            </div>
+        </header>
+
+        <div class="grid">
+            <section class="card">
+                <h2>Users</h2>
+                <div class="muted">Insert, update, bulk insert, and delete users. Notifications fire on insert/update/delete.</div>
+
+                <div class="tabs" id="tabs">
+                    <button type="button" class="tab active" data-tab="insert">Insert</button>
+                    <button type="button" class="tab" data-tab="update">Update</button>
+                    <button type="button" class="tab" data-tab="bulk">Bulk</button>
+                    <button type="button" class="tab" data-tab="delete">Delete</button>
+                </div>
+
+                <div class="tab-panel active" id="tab-insert">
+                    <form class="form" id="userForm">
+                        <div>
+                            <label for="name">Name</label>
+                            <input type="text" id="name" placeholder="Asha Rao" required>
+                        </div>
+                        <div>
+                            <label for="email">Email</label>
+                            <input type="email" id="email" placeholder="asha@example.com" required>
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-primary" id="submitBtn">Insert User</button>
+                            <button type="button" class="btn btn-ghost" id="insertDefaultBtn">Use Default</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="tab-panel" id="tab-update">
+                    <form class="form" id="updateForm">
+                        <div>
+                            <label for="updateId">User ID</label>
+                            <input type="number" id="updateId" placeholder="e.g. 12">
+                        </div>
+                        <div>
+                            <label for="updateEmail">Or Email</label>
+                            <input type="email" id="updateEmail" placeholder="asha@example.com">
+                        </div>
+                        <div>
+                            <label for="updateName">New Name</label>
+                            <input type="text" id="updateName" placeholder="Asha Rao">
+                        </div>
+                        <div>
+                            <label for="updateNewEmail">New Email</label>
+                            <input type="email" id="updateNewEmail" placeholder="asha.new@example.com">
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-primary" id="updateBtn">Update User</button>
+                            <button type="button" class="btn btn-ghost" id="updateDefaultBtn">Use Latest</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="tab-panel" id="tab-bulk">
+                    <form class="form" id="bulkForm">
+                        <div>
+                            <label for="bulkCount">Count</label>
+                            <input type="number" id="bulkCount" min="1" max="5000" value="100">
+                        </div>
+                        <div>
+                            <label for="bulkPrefix">Prefix</label>
+                            <input type="text" id="bulkPrefix" placeholder="user" value="user">
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-primary" id="bulkBtn">Bulk Insert</button>
+                            <button type="button" class="btn btn-ghost" id="bulkDefaultBtn">Use Default</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="tab-panel" id="tab-delete">
+                    <form class="form" id="deleteForm">
+                        <div>
+                            <label for="deleteId">Delete by ID</label>
+                            <input type="number" id="deleteId" placeholder="e.g. 12">
+                        </div>
+                        <div>
+                            <label for="deleteEmail">Delete by Email</label>
+                            <input type="email" id="deleteEmail" placeholder="asha@example.com">
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-primary" id="deleteBtn">Delete User</button>
+                            <button type="button" class="btn btn-ghost" id="deleteAllBtn">Delete All</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="banner" id="userHint">Tip: external changes update via SSE; fallback polling runs when SSE drops.</div>
+
+                <div style="display:flex; align-items:center; gap:0.75rem; margin-top: 1.4rem;">
+                    <h3 style="margin:0; font-size: 1rem;">Current Users</h3>
+                    <button type="button" class="btn btn-ghost actions-right" id="refreshBtn">
+                        <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <polyline points="1 20 1 14 7 14"></polyline>
+                            <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"></path>
+                            <path d="M1 14l5.36 4.36A9 9 0 0 0 20.49 15"></path>
+                        </svg>
+                        Refresh
+                    </button>
+                </div>
+                <div class="search-row">
+                    <input type="text" id="searchInput" placeholder="Search by ID, name or email...">
+                </div>
+                <div class="users" id="usersList"></div>
+            </section>
+
+            <section class="card">
+                <h2>Live Notifications</h2>
+                <div class="muted">Listening on channel: <span style="font-family: var(--mono)">user_events</span></div>
+
+                <div class="actions" style="margin-top: 1rem;">
+                    <button type="button" class="btn btn-ghost" id="clearLogBtn">Clear Log</button>
+                    <button type="button" class="btn btn-ghost" id="reconnectBtn">Reconnect SSE</button>
+                </div>
+
+                <div class="log" id="logContainer"></div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('userForm');
+        const nameInput = document.getElementById('name');
+        const emailInput = document.getElementById('email');
+        const submitBtn = document.getElementById('submitBtn');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const usersList = document.getElementById('usersList');
+        const logContainer = document.getElementById('logContainer');
+        const statusText = document.getElementById('statusText');
+        const statusDot = document.getElementById('statusDot');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+        const reconnectBtn = document.getElementById('reconnectBtn');
+        const bulkBtn = document.getElementById('bulkBtn');
+        const updateBtn = document.getElementById('updateBtn');
+        const insertDefaultBtn = document.getElementById('insertDefaultBtn');
+        const updateDefaultBtn = document.getElementById('updateDefaultBtn');
+        const bulkDefaultBtn = document.getElementById('bulkDefaultBtn');
+        const deleteBtn = document.getElementById('deleteBtn');
+        const deleteAllBtn = document.getElementById('deleteAllBtn');
+
+        const updateForm = document.getElementById('updateForm');
+        const bulkForm = document.getElementById('bulkForm');
+        const deleteForm = document.getElementById('deleteForm');
+
+        const updateIdInput = document.getElementById('updateId');
+        const updateEmailInput = document.getElementById('updateEmail');
+        const updateNameInput = document.getElementById('updateName');
+        const updateNewEmailInput = document.getElementById('updateNewEmail');
+
+        const bulkCountInput = document.getElementById('bulkCount');
+        const bulkPrefixInput = document.getElementById('bulkPrefix');
+
+        const deleteIdInput = document.getElementById('deleteId');
+        const deleteEmailInput = document.getElementById('deleteEmail');
+
+        const searchInput = document.getElementById('searchInput');
+
+        const tabs = document.querySelectorAll('.tab');
+        const tabPanels = document.querySelectorAll('.tab-panel');
+
+        let source = null;
+        let pollId = null;
+        let refreshTimer = null;
+
+        function setStatus(connected) {
+            if (connected) {
+                statusText.textContent = 'SSE Connected';
+                statusDot.style.background = 'var(--accent)';
+                statusDot.style.animation = 'pulse 1.8s infinite';
+            } else {
+                statusText.textContent = 'SSE Disconnected (retrying)';
+                statusDot.style.background = '#c85a2b';
+                statusDot.style.animation = 'none';
+            }
+        }
+
+        function addLogItem(payload) {
+            const item = document.createElement('div');
+            item.className = 'log-item';
+            const time = new Date().toLocaleTimeString();
+            item.innerHTML = `
+                <div class="log-time">[${time}] NOTIFY user_events</div>
+                <div class="log-data">${payload}</div>
+            `;
+            logContainer.prepend(item);
+
+            while (logContainer.children.length > 200) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+        }
+
+        let cachedUsers = [];
+
+        function setActiveTab(tabName) {
+            tabs.forEach(tab => tab.classList.toggle('active', tab.dataset.tab === tabName));
+            tabPanels.forEach(panel => panel.classList.toggle('active', panel.id === `tab-${tabName}`));
+        }
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
+        });
+
+        function renderUsers(list) {
+            if (!Array.isArray(list) || list.length === 0) {
+                usersList.innerHTML = '<div class="muted">No users yet.</div>';
+                return;
+            }
+            usersList.innerHTML = list.map(u => `
+                <div class="user">
+                    <span>#${u.id} ${u.name}</span>
+                    <span class="email">${u.email || ''}</span>
+                </div>
+            `).join('');
+        }
+
+        async function fetchUsers() {
+            try {
+                const res = await fetch('/users');
+                const users = await res.json();
+                cachedUsers = Array.isArray(users) ? users : [];
+                renderUsers(cachedUsers);
+            } catch (e) {
+                usersList.innerHTML = '<div class="muted">Failed to load users.</div>';
+            }
+        }
+
+        function scheduleRefresh() {
+            if (refreshTimer) clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(fetchUsers, 200);
+        }
+
+        function startPolling() {
+            if (pollId) return;
+            pollId = setInterval(fetchUsers, 5000);
+        }
+
+        function stopPolling() {
+            if (!pollId) return;
+            clearInterval(pollId);
+            pollId = null;
+        }
+
+        function connectSse() {
+            if (source) source.close();
+            source = new EventSource('/notifications');
+
+            source.onopen = () => {
+                setStatus(true);
+                stopPolling();
+            };
+
+            source.onerror = () => {
+                setStatus(false);
+                startPolling();
+            };
+
+            source.onmessage = (event) => {
+                let pretty = event.data;
+                try {
+                    const parsed = JSON.parse(event.data);
+                    pretty = JSON.stringify(parsed, null, 2);
+                } catch (e) {
+                    // keep raw payload
+                }
+                addLogItem(pretty);
+                scheduleRefresh();
+            };
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Inserting...';
+
+            try {
+                const res = await fetch('/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: nameInput.value, email: emailInput.value })
+                });
+
+                if (res.ok) {
+                    nameInput.value = '';
+                    emailInput.value = '';
+                    scheduleRefresh();
+                } else {
+                    alert('Insert failed');
+                }
+            } catch (e) {
+                alert('Network error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Insert User';
+            }
+        });
+
+        insertDefaultBtn.addEventListener('click', () => {
+            nameInput.value = 'Asha Rao';
+            emailInput.value = 'asha@example.com';
+        });
+
+        updateDefaultBtn.addEventListener('click', async () => {
+            if (!cachedUsers.length) {
+                await fetchUsers();
+            }
+            if (!cachedUsers.length) {
+                alert('No users to use');
+                return;
+            }
+            const user = cachedUsers[0];
+            updateIdInput.value = user.id;
+            updateEmailInput.value = user.email || '';
+            updateNameInput.value = `${user.name}*`;
+            updateNewEmailInput.value = user.email || `${user.name.toLowerCase()}@example.com`;
+        });
+
+        bulkDefaultBtn.addEventListener('click', () => {
+            bulkCountInput.value = 100;
+            bulkPrefixInput.value = 'user';
+        });
+
+        bulkForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            bulkBtn.disabled = true;
+            bulkBtn.textContent = 'Bulk Inserting...';
+            const count = parseInt(bulkCountInput.value || '100', 10);
+            const prefix = encodeURIComponent(bulkPrefixInput.value || 'user');
+            try {
+                await fetch(`/users/bulk?count=${count}&prefix=${prefix}`, { method: 'POST' });
+                scheduleRefresh();
+            } catch (e) {
+                alert('Bulk insert failed');
+            } finally {
+                bulkBtn.disabled = false;
+                bulkBtn.textContent = 'Bulk Insert';
+            }
+        });
+
+        updateForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            updateBtn.disabled = true;
+            updateBtn.textContent = 'Updating...';
+
+            const id = updateIdInput.value.trim();
+            const email = updateEmailInput.value.trim();
+            const body = {
+                name: updateNameInput.value,
+                email: updateNewEmailInput.value
+            };
+
+            try {
+                if (id) {
+                    await fetch(`/users/${id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                } else if (email) {
+                    await fetch(`/users/by-email?email=${encodeURIComponent(email)}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                } else {
+                    alert('Provide ID or Email');
+                    return;
+                }
+                scheduleRefresh();
+            } catch (e) {
+                alert('Update failed');
+            } finally {
+                updateBtn.disabled = false;
+                updateBtn.textContent = 'Update User';
+            }
+        });
+
+        deleteForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            deleteBtn.disabled = true;
+            deleteBtn.textContent = 'Deleting...';
+            const id = deleteIdInput.value.trim();
+            const email = deleteEmailInput.value.trim();
+            try {
+                if (id) {
+                    await fetch(`/users/${id}`, { method: 'DELETE' });
+                } else if (email) {
+                    await fetch(`/users/by-email?email=${encodeURIComponent(email)}`, { method: 'DELETE' });
+                } else {
+                    alert('Provide ID or Email');
+                    return;
+                }
+                scheduleRefresh();
+            } catch (e) {
+                alert('Delete failed');
+            } finally {
+                deleteBtn.disabled = false;
+                deleteBtn.textContent = 'Delete User';
+            }
+        });
+
+        deleteAllBtn.addEventListener('click', async () => {
+            if (!confirm('Delete all users?')) return;
+            deleteAllBtn.disabled = true;
+            deleteAllBtn.textContent = 'Deleting...';
+            try {
+                await fetch('/users', { method: 'DELETE' });
+                scheduleRefresh();
+            } catch (e) {
+                alert('Delete all failed');
+            } finally {
+                deleteAllBtn.disabled = false;
+                deleteAllBtn.textContent = 'Delete All';
+            }
+        });
+
+        refreshBtn.addEventListener('click', fetchUsers);
+        searchInput.addEventListener('input', () => {
+            const q = searchInput.value.trim().toLowerCase();
+            if (!q) {
+                renderUsers(cachedUsers);
+                return;
+            }
+            const filtered = cachedUsers.filter(u =>
+                String(u.id).includes(q) ||
+                (u.name || '').toLowerCase().includes(q) ||
+                (u.email || '').toLowerCase().includes(q)
+            );
+            renderUsers(filtered);
+        });
+        clearLogBtn.addEventListener('click', () => { logContainer.innerHTML = ''; });
+        reconnectBtn.addEventListener('click', connectSse);
+
+        fetchUsers();
+        connectSse();
+    </script>
+</body>
+</html>
